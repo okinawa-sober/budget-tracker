@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
+  <meta name="apple-mobile-web-app-capable" content="yes"/>
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+  <meta name="apple-mobile-web-app-title" content="収支管理"/>
+  <meta name="theme-color" content="#0d1117"/>
+  <link rel="manifest" href="manifest.json"/>
+  <link rel="apple-touch-icon" href="icon.png"/>
+  <title>月次収支管理</title>
+
+  <!-- ═══════════════════════════════════════════ STYLES ═══ -->
+  <style>
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+
+    :root{
+      --bg:#0d1117;--surface:#161b22;--surface2:#1c2330;
+      --border:#30363d;--text:#e6edf3;--muted:#8b949e;
+      --income:#3fb950;--fixed:#f78166;--variable:#d2a8ff;
+      --free:#58a6ff;--bank:#ffa657;--credit:#ff7b72;
+      --radius:12px;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bot: env(safe-area-inset-bottom, 0px);
+    }
+
+    body{
+      background:var(--bg);color:var(--text);
+      font-family:-apple-system,"Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif;
+      min-height:100vh;
+      padding:calc(16px + var(--safe-top)) 16px calc(56px + var(--safe-bot));
+      -webkit-text-size-adjust:100%;
+    }
+
+    /* ── Header ── */
+    header{text-align:center;margin-bottom:28px}
+    header .eyebrow{font-size:.7rem;letter-spacing:.15em;color:var(--muted);text-transform:uppercase}
+    header .month-label{font-size:2rem;font-weight:700;color:var(--text);margin-top:2px}
+    header .install-hint{
+      margin-top:8px;font-size:.72rem;color:var(--muted);
+      background:var(--surface);border:1px solid var(--border);
+      border-radius:20px;display:inline-block;padding:4px 12px;
+    }
+
+    /* ── Tab bar ── */
+    .tab-bar{
+      display:flex;gap:0;
+      background:var(--surface);border:1px solid var(--border);
+      border-radius:var(--radius);margin-bottom:24px;padding:3px;
+    }
+    .tab-btn{
+      flex:1;padding:8px 0;font-size:.82rem;font-weight:600;
+      background:none;border:none;color:var(--muted);cursor:pointer;
+      border-radius:9px;transition:background .2s,color .2s;
+    }
+    .tab-btn.active{background:var(--surface2);color:var(--text)}
+
+    /* ── Ring ── */
+    .ring-wrap{display:flex;flex-direction:column;align-items:center;margin-bottom:28px}
+    .ring-wrap svg{overflow:visible}
+    .ring-track{fill:none;stroke:var(--border);stroke-width:14}
+    .ring-fill{fill:none;stroke-width:14;stroke-linecap:round;
+      transform:rotate(-90deg);transform-origin:50% 50%;
+      transition:stroke-dashoffset .6s ease,stroke .4s}
+    .ring-legend{display:flex;gap:16px;margin-top:12px;font-size:.74rem;color:var(--muted);flex-wrap:wrap;justify-content:center}
+    .ring-legend span::before{content:"●";margin-right:3px}
+    .l-income::before{color:var(--income)}.l-fixed::before{color:var(--fixed)}
+    .l-var::before{color:var(--variable)}.l-free::before{color:var(--free)}
+
+    /* ── Summary grid ── */
+    .summary-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:24px}
+    .summary-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:13px 15px}
+    .summary-card .label{font-size:.68rem;color:var(--muted);margin-bottom:3px;letter-spacing:.04em}
+    .summary-card .value{font-size:1.15rem;font-weight:700;font-variant-numeric:tabular-nums}
+    .summary-card.free-card{
+      grid-column:1/-1;
+      background:linear-gradient(135deg,#0d1b2e 0%,#162032 100%);
+      border-color:var(--free);display:flex;align-items:center;justify-content:space-between
+    }
+    .summary-card.free-card .value{font-size:1.5rem;color:var(--free)}
+    .summary-card.income .value{color:var(--income)}
+    .summary-card.expense .value{color:var(--fixed)}
+    .summary-card.variable .value{color:var(--variable)}
+    .summary-card.total-exp .value{color:var(--bank)}
+
+    /* ── Warning ── */
+    .warning{
+      background:#2d1518;border:1px solid var(--fixed);border-radius:var(--radius);
+      padding:10px 14px;font-size:.82rem;color:var(--fixed);margin-bottom:20px;display:none
+    }
+    .warning.show{display:block}
+
+    /* ── Sections ── */
+    section{margin-bottom:22px}
+    .section-header{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+    .section-header h2{font-size:.88rem;font-weight:600}
+    .dot{width:9px;height:9px;border-radius:50%;flex-shrink:0}
+
+    /* ── Sub-cat label ── */
+    .sub-cat-label{
+      font-size:.7rem;color:var(--muted);margin-bottom:7px;margin-top:14px;
+      letter-spacing:.05em;display:flex;align-items:center;gap:6px
+    }
+    .sub-cat-label::before{content:"";display:inline-block;width:8px;height:2px;border-radius:1px}
+    .sub-cat-label.bank::before{background:var(--bank)}
+    .sub-cat-label.credit::before{background:var(--credit)}
+
+    /* ── Input card ── */
+    .input-card{
+      background:var(--surface);border:1px solid var(--border);
+      border-radius:var(--radius);padding:13px 14px;margin-bottom:7px
+    }
+    .input-row{display:flex;align-items:center;gap:8px}
+    .name-input{
+      flex:1;background:transparent;border:none;color:var(--text);
+      font-size:16px;outline:none;min-width:0
+    }
+    .name-input::placeholder{color:var(--muted)}
+    .amount-input{
+      width:118px;background:var(--surface2);border:1px solid var(--border);
+      border-radius:6px;color:var(--text);font-size:16px;
+      font-variant-numeric:tabular-nums;padding:5px 8px;text-align:right;outline:none
+    }
+    .amount-input:focus{border-color:var(--free)}
+    .del-btn{
+      background:none;border:none;color:var(--muted);cursor:pointer;
+      font-size:.95rem;padding:2px 4px;line-height:1;border-radius:4px;
+      transition:color .2s;flex-shrink:0
+    }
+    .del-btn:hover,.del-btn:active{color:var(--fixed)}
+
+    /* ── Subtotal ── */
+    .subtotal-row{
+      display:flex;justify-content:flex-end;margin-top:7px;padding-top:7px;
+      border-top:1px solid var(--border);font-size:.78rem;color:var(--muted);gap:6px
+    }
+    .subtotal-row .val{font-variant-numeric:tabular-nums;font-weight:600;color:var(--text)}
+
+    /* ── Add btn ── */
+    .add-btn{
+      width:100%;background:none;border:1px dashed var(--border);
+      border-radius:var(--radius);color:var(--muted);font-size:.8rem;
+      padding:9px;cursor:pointer;transition:border-color .2s,color .2s;
+      font-family:inherit
+    }
+    .add-btn:hover,.add-btn:active{border-color:var(--free);color:var(--free)}
+
+    /* ── Income row ── */
+    .income-row{
+      background:var(--surface);border:1px solid var(--border);
+      border-radius:var(--radius);padding:14px 16px;
+      display:flex;align-items:center;gap:8px
+    }
+    .income-row label{flex:1;font-size:.9rem}
+    .income-row input{
+      width:140px;background:var(--surface2);border:1px solid var(--border);
+      border-radius:6px;color:var(--income);font-size:16px;font-weight:600;
+      font-variant-numeric:tabular-nums;padding:6px 10px;text-align:right;
+      outline:none;font-family:inherit
+    }
+    .income-row input:focus{border-color:var(--income)}
+
+    /* ── Fixed master view (read-only display on monthly tab) ── */
+    .fixed-display{
+      background:var(--surface);border:1px solid var(--border);
+      border-radius:var(--radius);padding:11px 14px;margin-bottom:7px;
+      display:flex;justify-content:space-between;align-items:center;
+      font-size:.88rem
+    }
+    .fixed-display .fname{color:var(--muted)}
+    .fixed-display .famount{font-variant-numeric:tabular-nums;font-weight:600}
+
+    /* ── Info note ── */
+    .info-note{
+      font-size:.73rem;color:var(--muted);margin-top:6px;padding:0 4px;
+      display:flex;align-items:center;gap:4px
+    }
+
+    /* ── Footer ── */
+    footer{text-align:center;font-size:.7rem;color:var(--muted);margin-top:28px}
+
+    /* ── Page visibility ── */
+    .page{display:none}.page.active{display:block}
+
+    @media(max-width:360px){
+      .amount-input{width:100px}
+      .ring-legend{gap:10px}
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="eyebrow">Monthly Budget</div>
+  <div class="month-label" id="monthLabel"></div>
+  <div class="install-hint" id="installHint" style="display:none">
+    📲 ホーム画面に追加するとオフラインで使えます
+  </div>
+</header>
+
+<!-- Tab bar -->
+<div class="tab-bar">
+  <button class="tab-btn active" onclick="showTab('monthly')">今月の収支</button>
+  <button class="tab-btn" onclick="showTab('fixed')">固定費の管理</button>
+</div>
+
+<!-- ═══════════════ TAB: 今月の収支 ═══════════════ -->
+<div class="page active" id="page-monthly">
+
+  <!-- Ring -->
+  <div class="ring-wrap">
+    <svg id="ringChart" width="190" height="190" viewBox="0 0 200 200">
+      <circle class="ring-track" cx="100" cy="100" r="80"/>
+      <circle class="ring-fill" id="ringFill" cx="100" cy="100" r="80"/>
+      <text text-anchor="middle" x="100" y="94">
+        <tspan id="ringAmount" font-size="26" font-weight="700" fill="#58a6ff">¥0</tspan>
+      </text>
+      <text text-anchor="middle" x="100" y="114">
+        <tspan font-size="11" fill="#8b949e">自由に使えるお金</tspan>
+      </text>
+    </svg>
+    <div class="ring-legend">
+      <span class="l-income">収入</span>
+      <span class="l-fixed">固定費</span>
+      <span class="l-var">流動費</span>
+      <span class="l-free">自由資金</span>
+    </div>
+  </div>
+
+  <!-- Warning -->
+  <div class="warning" id="warning">⚠️ 支出が収入を超えています。予算を見直してください。</div>
+
+  <!-- Summary -->
+  <div class="summary-grid">
+    <div class="summary-card income">
+      <div class="label">月収入</div>
+      <div class="value" id="summaryIncome">¥0</div>
+    </div>
+    <div class="summary-card expense">
+      <div class="label">固定費 計</div>
+      <div class="value" id="summaryFixed">¥0</div>
+    </div>
+    <div class="summary-card variable">
+      <div class="label">流動費 計</div>
+      <div class="value" id="summaryVariable">¥0</div>
+    </div>
+    <div class="summary-card total-exp">
+      <div class="label">支出 合計</div>
+      <div class="value" id="summaryExpense">¥0</div>
+    </div>
+    <div class="summary-card free-card">
+      <div><div class="label">💰 自由に使えるお金</div></div>
+      <div class="value" id="summaryFree">¥0</div>
+    </div>
+  </div>
+
+  <!-- 収入 -->
+  <section>
+    <div class="section-header">
+      <div class="dot" style="background:var(--income)"></div>
+      <h2>収入</h2>
+    </div>
+    <div class="income-row">
+      <label for="incomeInput">手取り給与・収入</label>
+      <input type="text" id="incomeInput" placeholder="0" inputmode="numeric"/>
+    </div>
+  </section>
+
+  <!-- 固定費（読み取り表示） -->
+  <section>
+    <div class="section-header">
+      <div class="dot" style="background:var(--fixed)"></div>
+      <h2>固定費</h2>
+    </div>
+
+    <div class="sub-cat-label bank">口座引き落とし</div>
+    <div id="bankDisplay"></div>
+    <div class="input-card">
+      <div class="subtotal-row">
+        <span>口座引き落とし 小計</span>
+        <span class="val" id="bankTotal">¥0</span>
+      </div>
+    </div>
+
+    <div class="sub-cat-label credit" style="margin-top:14px">クレジットカード支払い</div>
+    <div id="creditDisplay"></div>
+    <div class="input-card">
+      <div class="subtotal-row">
+        <span>クレジット 小計</span>
+        <span class="val" id="creditTotal">¥0</span>
+      </div>
+    </div>
+    <div class="info-note">ℹ︎ 固定費の追加・変更は「固定費の管理」タブから</div>
+  </section>
+
+  <!-- 流動費 -->
+  <section>
+    <div class="section-header">
+      <div class="dot" style="background:var(--variable)"></div>
+      <h2>流動費</h2>
+    </div>
+    <div id="variableList"></div>
+    <button class="add-btn" onclick="addVariable()">＋ 流動費を追加</button>
+  </section>
+
+</div><!-- /page-monthly -->
+
+<!-- ═══════════════ TAB: 固定費の管理 ═══════════════ -->
+<div class="page" id="page-fixed">
+
+  <section>
+    <div class="section-header">
+      <div class="dot" style="background:var(--bank)"></div>
+      <h2>口座引き落とし</h2>
+    </div>
+    <div id="masterBankList"></div>
+    <button class="add-btn" onclick="addMasterItem('bank')">＋ 口座引き落としを追加</button>
+    <div class="input-card" style="margin-top:8px">
+      <div class="subtotal-row">
+        <span>口座引き落とし 小計</span>
+        <span class="val" id="masterBankTotal">¥0</span>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-header">
+      <div class="dot" style="background:var(--credit)"></div>
+      <h2>クレジットカード支払い</h2>
+    </div>
+    <div id="masterCreditList"></div>
+    <button class="add-btn" onclick="addMasterItem('credit')">＋ クレジットを追加</button>
+    <div class="input-card" style="margin-top:8px">
+      <div class="subtotal-row">
+        <span>クレジット 小計</span>
+        <span class="val" id="masterCreditTotal">¥0</span>
+      </div>
+    </div>
+  </section>
+
+  <div class="info-note" style="margin-top:4px">
+    ℹ︎ ここで設定した固定費は毎月自動的に反映されます
+  </div>
+
+</div><!-- /page-fixed -->
+
+<footer id="footerNote">入力内容はデバイスに自動保存されます</footer>
+
+<!-- ═══════════════════════════════════════════ SCRIPT ═══ -->
+<script>
+'use strict';
+
+/* ── Storage keys ──────────────────────────────────── */
+const KEY_MASTER = 'budget_master_v1';   // 固定費マスター（永続）
+const KEY_MONTH  = 'budget_month_v1';    // 月次データ（年月別）
+
+/* ── State ─────────────────────────────────────────── */
+let master = { bank:[], credit:[] };
+// monthly: { [YYYY-MM]: { income:0, variable:[] } }
+let monthly = {};
+
+function monthKey() {
+  const n = new Date();
+  return `${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}`;
+}
+function currentMonth() {
+  const k = monthKey();
+  if (!monthly[k]) monthly[k] = { income:0, variable:[] };
+  return monthly[k];
+}
+
+/* ── Persistence ───────────────────────────────────── */
+function load() {
+  try {
+    const m = localStorage.getItem(KEY_MASTER);
+    if (m) master = JSON.parse(m);
+  } catch(_){}
+  try {
+    const d = localStorage.getItem(KEY_MONTH);
+    if (d) monthly = JSON.parse(d);
+  } catch(_){}
+  if (!master.bank)   master.bank   = [];
+  if (!master.credit) master.credit = [];
+}
+function saveMaster() {
+  try { localStorage.setItem(KEY_MASTER, JSON.stringify(master)); } catch(_){}
+}
+function saveMonthly() {
+  // prune old months (keep 6)
+  const keys = Object.keys(monthly).sort();
+  while (keys.length > 6) { delete monthly[keys.shift()]; }
+  try { localStorage.setItem(KEY_MONTH, JSON.stringify(monthly)); } catch(_){}
+}
+
+/* ── Helpers ───────────────────────────────────────── */
+function fmt(n) { return '¥' + Math.round(n).toLocaleString('ja-JP'); }
+function parseNum(s) { return parseInt(s.replace(/[,，￥¥\s]/g,''),10)||0; }
+function uid() { return Date.now().toString(36)+Math.random().toString(36).slice(2,5); }
+function sum(arr) { return arr.reduce((s,x)=>s+(x.amount||0),0); }
+
+// タップ/フォーカス時にカーソルを末尾（一の位）へ移動
+function moveCaretToEnd(el) {
+  const len = el.value.length;
+  // iOS Safari は次フレームでないと selection が効かない場合があるため両方実行
+  el.setSelectionRange(len, len);
+  setTimeout(()=>{ try{ el.setSelectionRange(el.value.length, el.value.length); }catch(_){ } }, 0);
+}
+function attachCaretFix(el) {
+  el.addEventListener('focus', ()=>moveCaretToEnd(el));
+  el.addEventListener('click', ()=>moveCaretToEnd(el));
+}
+
+/* ── Tab switching ─────────────────────────────────── */
+function showTab(name) {
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('page-'+name).classList.add('active');
+  const idx = name==='monthly'?0:1;
+  document.querySelectorAll('.tab-btn')[idx].classList.add('active');
+  if (name==='fixed') renderMaster();
+  if (name==='monthly') renderMonthly();
+}
+
+/* ══════════ 固定費マスター（管理タブ） ══════════ */
+function addMasterItem(cat) {
+  const item = {id:uid(),name:'',amount:0};
+  master[cat].push(item);
+  saveMaster();
+  renderMaster();
+  // focus
+  const listId = cat==='bank'?'masterBankList':'masterCreditList';
+  const last = document.getElementById(listId).lastElementChild;
+  if (last) last.querySelector('.name-input')?.focus();
+}
+
+function buildMasterCard(cat, item) {
+  const card = document.createElement('div');
+  card.className='input-card';
+
+  const row = document.createElement('div');
+  row.className='input-row';
+
+  const ni = document.createElement('input');
+  ni.type='text'; ni.className='name-input';
+  ni.placeholder = cat==='bank'?'例：家賃、電気代':'例：Amazonカード';
+  ni.value = item.name;
+  ni.addEventListener('input',()=>{ item.name=ni.value; saveMaster(); renderMonthlyFixed(); });
+
+  const ai = document.createElement('input');
+  ai.type='text'; ai.className='amount-input'; ai.inputMode='numeric';
+  ai.placeholder='¥0';
+  ai.value = item.amount ? item.amount.toLocaleString('ja-JP') : '';
+  ai.addEventListener('input',()=>{
+    item.amount=parseNum(ai.value);
+    saveMaster(); renderMasterTotals(); renderMonthlyFixed(); recalc();
+  });
+  ai.addEventListener('blur',()=>{ if(item.amount) ai.value=item.amount.toLocaleString('ja-JP'); });
+  attachCaretFix(ai);
+
+  const del = document.createElement('button');
+  del.className='del-btn'; del.textContent='✕'; del.title='削除';
+  del.addEventListener('click',()=>{
+    master[cat]=master[cat].filter(x=>x.id!==item.id);
+    saveMaster(); renderMaster(); renderMonthlyFixed(); recalc();
+  });
+
+  row.appendChild(ni); row.appendChild(ai); row.appendChild(del);
+  card.appendChild(row);
+  return card;
+}
+
+function renderMaster() {
+  const bl = document.getElementById('masterBankList');
+  const cl = document.getElementById('masterCreditList');
+  bl.innerHTML=''; cl.innerHTML='';
+  master.bank.forEach(it=>bl.appendChild(buildMasterCard('bank',it)));
+  master.credit.forEach(it=>cl.appendChild(buildMasterCard('credit',it)));
+  renderMasterTotals();
+}
+
+function renderMasterTotals() {
+  document.getElementById('masterBankTotal').textContent   = fmt(sum(master.bank));
+  document.getElementById('masterCreditTotal').textContent = fmt(sum(master.credit));
+}
+
+/* ══════════ 今月タブ：固定費（読み取り表示） ══════════ */
+function renderMonthlyFixed() {
+  const bd = document.getElementById('bankDisplay');
+  const cd = document.getElementById('creditDisplay');
+  bd.innerHTML=''; cd.innerHTML='';
+
+  master.bank.forEach(it=>{
+    if (!it.name && !it.amount) return;
+    const div=document.createElement('div');
+    div.className='fixed-display';
+    div.innerHTML=`<span class="fname">${it.name||'（名称未設定）'}</span><span class="famount">${fmt(it.amount)}</span>`;
+    bd.appendChild(div);
+  });
+  master.credit.forEach(it=>{
+    if (!it.name && !it.amount) return;
+    const div=document.createElement('div');
+    div.className='fixed-display';
+    div.innerHTML=`<span class="fname">${it.name||'（名称未設定）'}</span><span class="famount">${fmt(it.amount)}</span>`;
+    cd.appendChild(div);
+  });
+
+  document.getElementById('bankTotal').textContent   = fmt(sum(master.bank));
+  document.getElementById('creditTotal').textContent = fmt(sum(master.credit));
+}
+
+/* ══════════ 今月タブ：流動費 ══════════ */
+function addVariable() {
+  const item={id:uid(),name:'',amount:0};
+  currentMonth().variable.push(item);
+  saveMonthly();
+  renderVariableList();
+  const last=document.getElementById('variableList').lastElementChild;
+  if (last) last.querySelector('.name-input')?.focus();
+}
+
+function buildVariableCard(item) {
+  const cm = currentMonth();
+  const card=document.createElement('div');
+  card.className='input-card';
+
+  const row=document.createElement('div');
+  row.className='input-row';
+
+  const ni=document.createElement('input');
+  ni.type='text'; ni.className='name-input';
+  ni.placeholder='例：食費、外食、交通費';
+  ni.value=item.name;
+  ni.addEventListener('input',()=>{ item.name=ni.value; saveMonthly(); });
+
+  const ai=document.createElement('input');
+  ai.type='text'; ai.className='amount-input'; ai.inputMode='numeric';
+  ai.placeholder='¥0';
+  ai.value=item.amount?item.amount.toLocaleString('ja-JP'):'';
+  ai.addEventListener('input',()=>{ item.amount=parseNum(ai.value); saveMonthly(); recalc(); });
+  ai.addEventListener('blur',()=>{ if(item.amount) ai.value=item.amount.toLocaleString('ja-JP'); });
+  attachCaretFix(ai);
+
+  const del=document.createElement('button');
+  del.className='del-btn'; del.textContent='✕'; del.title='削除';
+  del.addEventListener('click',()=>{
+    cm.variable=cm.variable.filter(x=>x.id!==item.id);
+    saveMonthly(); renderVariableList(); recalc();
+  });
+
+  row.appendChild(ni); row.appendChild(ai); row.appendChild(del);
+  card.appendChild(row);
+  return card;
+}
+
+function renderVariableList() {
+  const el=document.getElementById('variableList');
+  el.innerHTML='';
+  currentMonth().variable.forEach(it=>el.appendChild(buildVariableCard(it)));
+}
+
+/* ══════════ 今月タブ：全体レンダー ══════════ */
+function renderMonthly() {
+  const cm=currentMonth();
+  // income input
+  const ii=document.getElementById('incomeInput');
+  ii.value=cm.income?cm.income.toLocaleString('ja-JP'):'';
+  renderMonthlyFixed();
+  renderVariableList();
+  recalc();
+}
+
+/* ══════════ 計算 ══════════ */
+function recalc() {
+  const cm=currentMonth();
+  const income   = cm.income||0;
+  const bankSum  = sum(master.bank);
+  const credSum  = sum(master.credit);
+  const fixedSum = bankSum+credSum;
+  const varSum   = sum(cm.variable);
+  const expense  = fixedSum+varSum;
+  const free     = income-expense;
+  const ratio    = income>0?Math.min(expense/income,1):0;
+
+  document.getElementById('summaryIncome').textContent   = fmt(income);
+  document.getElementById('summaryFixed').textContent    = fmt(fixedSum);
+  document.getElementById('summaryVariable').textContent = fmt(varSum);
+  document.getElementById('summaryExpense').textContent  = fmt(expense);
+  document.getElementById('summaryFree').textContent     = fmt(free);
+
+  const r=80, circ=2*Math.PI*r;
+  const ring=document.getElementById('ringFill');
+  ring.setAttribute('stroke-dasharray',circ);
+  ring.setAttribute('stroke-dashoffset',circ*(1-ratio));
+  const col = free<0?'var(--fixed)':ratio>.8?'var(--bank)':'var(--free)';
+  ring.setAttribute('stroke',col);
+
+  const ra=document.getElementById('ringAmount');
+  ra.textContent=fmt(free);
+  ra.setAttribute('fill', free<0?'var(--fixed)':'var(--free)');
+
+  document.getElementById('warning').classList.toggle('show',free<0);
+}
+
+/* ══════════ Income input ══════════ */
+document.getElementById('incomeInput').addEventListener('input',function(){
+  currentMonth().income=parseNum(this.value);
+  saveMonthly(); recalc();
+});
+document.getElementById('incomeInput').addEventListener('blur',function(){
+  const v=currentMonth().income;
+  if(v) this.value=v.toLocaleString('ja-JP');
+});
+attachCaretFix(document.getElementById('incomeInput'));
+
+/* ══════════ Month label ══════════ */
+const now=new Date();
+document.getElementById('monthLabel').textContent=
+  `${now.getFullYear()}年${now.getMonth()+1}月`;
+
+/* ══════════ iOS install hint ══════════ */
+const isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent);
+const isStandalone=window.navigator.standalone===true;
+if (isIOS && !isStandalone) {
+  document.getElementById('installHint').style.display='inline-block';
+}
+
+/* ══════════ Seed data (first launch) ══════════ */
+function seedIfEmpty() {
+  if (!master.bank.length && !master.credit.length) {
+    master.bank=[
+      {id:uid(),name:'家賃',amount:80000},
+      {id:uid(),name:'電気代',amount:8000},
+      {id:uid(),name:'スマホ料金',amount:7000},
+    ];
+    master.credit=[
+      {id:uid(),name:'食料品（カード）',amount:30000},
+      {id:uid(),name:'サブスク各種',amount:5000},
+    ];
+    saveMaster();
+  }
+  const cm=currentMonth();
+  if (!cm.income && !cm.variable.length) {
+    cm.income=300000;
+    cm.variable=[
+      {id:uid(),name:'外食',amount:20000},
+      {id:uid(),name:'交通費',amount:10000},
+    ];
+    saveMonthly();
+  }
+}
+
+/* ══════════ Service Worker (external file: sw.js) ══════════ */
+function registerSW() {
+  if (!('serviceWorker' in navigator)) return;
+  navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+
+/* ══════════ Boot ══════════ */
+load();
+seedIfEmpty();
+registerSW();
+renderMonthly();
+</script>
+</body>
+</html>
